@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>西天取经 - 玄奘的传奇之旅</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --region-color: #8B4513;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', 'PingFang SC', 'STKaiti', serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        .container {
+            display: flex;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #map {
+            flex: 1;
+            width: 65%;
+            height: 100%;
+        }
+
+        #regionInfo {
+            position: absolute;
+            top: 20px;
+            left: 32.5%;
+            transform: translateX(-50%);
+            z-index: 10;
+            animation: fadeIn 0.5s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+            to { opacity: 1; transform: translateX(-50%) translateY(0); }
+        }
+
+        .story-panel {
+            width: 35%;
+            min-width: 400px;
+            background: rgba(15, 20, 35, 0.96);
+            backdrop-filter: blur(15px);
+            padding: 25px;
+            display: flex;
+            flex-direction: column;
+            border-left: 1px solid rgba(139, 69, 19, 0.3);
+            overflow-y: auto;
+        }
+
+        .story-header {
+            text-align: center;
+            margin-bottom: 18px;
+        }
+
+        .story-header h1 {
+            color: #D4AF37;
+            font-size: 30px;
+            margin-bottom: 6px;
+            text-shadow: 0 2px 15px rgba(212, 175, 55, 0.4);
+            font-weight: bold;
+        }
+
+        .subtitle {
+            color: #c9a962;
+            font-size: 15px;
+            font-style: italic;
+        }
+
+        .story-timeline {
+            position: relative;
+            margin-bottom: 18px;
+        }
+
+        .timeline-progress {
+            position: absolute;
+            top: 50%;
+            left: 0;
+            height: 3px;
+            background: linear-gradient(90deg, #8B4513, #D4AF37);
+            transform: translateY(-50%);
+            transition: width 0.5s ease, background 0.5s ease;
+            z-index: 1;
+            border-radius: 2px;
+        }
+
+        .timeline-dots {
+            display: flex;
+            justify-content: center;
+            gap: 35px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .dot {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #4a5568;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+            position: relative;
+        }
+
+        .dot:hover {
+            transform: scale(1.4);
+            background: #718096;
+        }
+
+        .dot.active {
+            transform: scale(1.4);
+            background: #8B4513;
+            border-color: #D4AF37;
+            box-shadow: 0 0 18px rgba(139, 69, 19, 0.7);
+        }
+
+        .dot::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 7px;
+            height: 7px;
+            background: #D4AF37;
+            border-radius: 50%;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .dot.active::after {
+            opacity: 1;
+        }
+
+        .story-content {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 12px;
+            padding: 20px;
+            flex: 1;
+            overflow-y: auto;
+            border: 1px solid rgba(139, 69, 19, 0.2);
+            min-height: 300px;
+        }
+
+        .story-content::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .story-content::-webkit-scrollbar-track {
+            background: rgba(139, 69, 19, 0.1);
+            border-radius: 3px;
+        }
+
+        .story-content::-webkit-scrollbar-thumb {
+            background: rgba(139, 69, 19, 0.5);
+            border-radius: 3px;
+        }
+
+        .chapter-title {
+            font-size: 19px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: bold;
+        }
+
+        .chapter-title span {
+            width: 4px;
+            height: 24px;
+            border-radius: 2px;
+        }
+
+        .chapter-subtitle {
+            color: #c9a962;
+            font-size: 14px;
+            margin-bottom: 12px;
+            font-style: italic;
+        }
+
+        .chapter-content {
+            color: #e8dcb8;
+            font-size: 14px;
+            line-height: 1.8;
+            margin-bottom: 14px;
+        }
+
+        .chapter-details {
+            color: #b8a570;
+            font-size: 13px;
+            line-height: 1.7;
+            border-left: 3px solid var(--region-color);
+            background: rgba(139, 69, 19, 0.1);
+            padding: 12px 14px;
+            border-radius: 0 8px 8px 0;
+        }
+
+        .chapter-image {
+            float: right;
+            width: 150px;
+            height: 110px;
+            object-fit: cover;
+            border-radius: 10px;
+            margin-left: 18px;
+            margin-bottom: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(212, 175, 55, 0.2);
+        }
+
+        .navigation {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-top: 20px;
+        }
+
+        .navigation button {
+            padding: 13px 40px;
+            background: linear-gradient(135deg, #8B4513, #A0522D);
+            border: none;
+            border-radius: 30px;
+            color: #FFE4B5;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 15px;
+            box-shadow: 0 4px 18px rgba(139, 69, 19, 0.4);
+        }
+
+        .navigation button:hover:not(:disabled) {
+            transform: translateY(-4px);
+            box-shadow: 0 8px 25px rgba(139, 69, 19, 0.5);
+            background: linear-gradient(135deg, #A0522D, #CD853F);
+        }
+
+        .navigation button:active:not(:disabled) {
+            transform: translateY(-2px);
+        }
+
+        .navigation button:disabled {
+            background: #4a5568;
+            cursor: not-allowed;
+            color: #808080;
+            box-shadow: none;
+        }
+
+        .layer-control {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 1000;
+        }
+
+        .layer-btn {
+            padding: 13px 25px;
+            background: rgba(15, 20, 35, 0.93);
+            border: 1px solid rgba(212, 175, 55, 0.2);
+            border-radius: 12px;
+            color: #e8dcb8;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 14px;
+            backdrop-filter: blur(12px);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .layer-btn::before {
+            content: '';
+            width: 11px;
+            height: 11px;
+            border-radius: 2px;
+            background: #D4AF37;
+        }
+
+        .layer-btn:hover {
+            background: rgba(139, 69, 19, 0.2);
+            border-color: #D4AF37;
+            transform: translateX(-4px);
+        }
+
+        .layer-btn.active {
+            background: linear-gradient(135deg, rgba(139, 69, 19, 0.3), rgba(160, 82, 45, 0.3));
+            border-color: #D4AF37;
+            color: #D4AF37;
+        }
+
+        .legend {
+            position: absolute;
+            bottom: 100px;
+            left: 20px;
+            background: rgba(15, 20, 35, 0.93);
+            border-radius: 14px;
+            padding: 18px;
+            z-index: 1000;
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(212, 175, 55, 0.15);
+        }
+
+        .legend h3 {
+            color: #D4AF37;
+            font-size: 15px;
+            margin-bottom: 14px;
+            font-weight: bold;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: #e8dcb8;
+            font-size: 13px;
+            margin-bottom: 10px;
+        }
+
+        .legend-icon {
+            width: 13px;
+            height: 13px;
+            border-radius: 2px;
+        }
+
+        .route-icon {
+            background: linear-gradient(90deg, #8B4513, #D4AF37);
+            border-radius: 4px;
+        }
+
+        .city-icon {
+            background: #8B4513;
+            border-radius: 50%;
+            border: 2px solid #D4AF37;
+        }
+
+        .event-icon {
+            background: #CD5C5C;
+            border-radius: 50%;
+            border: 2px solid #FFB6C1;
+        }
+
+        .region-icon {
+            background: rgba(139, 69, 19, 0.2);
+            border: 2px dashed #8B4513;
+            border-radius: 50%;
+        }
+
+        .region-china { color: #8B4513; }
+        .region-xinjiang { color: #D4AF37; }
+        .region-centralasia { color: #4682B4; }
+        .region-india { color: #9370DB; }
+        .region-nepal { color: #32CD32; }
+
+        .map-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .map-overlay h2 {
+            color: #D4AF37;
+            font-size: 40px;
+            text-shadow: 0 0 25px rgba(212, 175, 55, 0.8);
+            animation: pulse 2.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.08); opacity: 0.7; }
+        }
+
+        .leaflet-popup-content {
+            background: rgba(15, 20, 35, 0.96) !important;
+            color: #e8dcb8 !important;
+            border-radius: 12px !important;
+            padding: 18px !important;
+            min-width: 240px;
+            border: 1px solid rgba(212, 175, 55, 0.2);
+        }
+
+        .leaflet-popup-tip {
+            background: rgba(15, 20, 35, 0.96) !important;
+        }
+
+        .leaflet-popup-content h4 {
+            color: #D4AF37;
+            margin-bottom: 10px;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        .leaflet-popup-content p {
+            font-size: 13px;
+            margin: 8px 0;
+            line-height: 1.6;
+        }
+
+        .pulse-marker {
+            animation: pulseMarker 1s ease-in-out infinite;
+        }
+
+        @keyframes pulseMarker {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.3); }
+        }
+
+        .animated-route {
+            stroke-dasharray: 12, 6;
+            animation: dash 25s linear infinite;
+        }
+
+        @keyframes dash {
+            to { stroke-dashoffset: -1200; }
+        }
+
+        @media (max-width: 768px) {
+            .story-panel {
+                padding: 16px;
+            }
+
+            .story-header h1 {
+                font-size: 24px;
+            }
+
+            .chapter-image {
+                width: 110px;
+                height: 80px;
+            }
+
+            .story-content {
+                min-height: 140px;
+                max-height: 170px;
+            }
+
+            .layer-control {
+                top: auto;
+                bottom: 240px;
+                right: 12px;
+            }
+
+            .legend {
+                top: auto;
+                bottom: 240px;
+                left: 12px;
+                padding: 14px;
+            }
+
+            .legend-item {
+                font-size: 12px;
+            }
+
+            .navigation button {
+                padding: 11px 30px;
+                font-size: 14px;
+            }
+
+            #regionInfo {
+                top: 12px;
+                font-size: 13px;
+            }
+
+            .timeline-dots {
+                gap: 25px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div id="map"></div>
+
+        <div class="story-panel">
+            <div class="story-header">
+                <h1>西天取经</h1>
+                <p class="subtitle">玄奘法师的传奇之旅（公元627-645年）</p>
+            </div>
+
+            <div class="story-timeline">
+                <div class="timeline-progress" id="timelineProgress"></div>
+                <div class="timeline-dots">
+                    <span class="dot active" data-chapter="0"></span>
+                    <span class="dot" data-chapter="1"></span>
+                    <span class="dot" data-chapter="2"></span>
+                    <span class="dot" data-chapter="3"></span>
+                    <span class="dot" data-chapter="4"></span>
+                    <span class="dot" data-chapter="5"></span>
+                </div>
+            </div>
+
+            <div class="story-content" id="storyContent">
+            </div>
+
+            <div class="navigation">
+                <button id="prevBtn" disabled>上一章</button>
+                <button id="nextBtn">下一章</button>
+            </div>
+        </div>
+
+        <div class="layer-control">
+            <button class="layer-btn active" data-layer="route">取经路</button>
+            <button class="layer-btn" data-layer="cities">途经地</button>
+            <button class="layer-btn" data-layer="events">重要事件</button>
+        </div>
+
+        <div class="legend" id="legend">
+            <h3>📜 图例</h3>
+            <div class="legend-item"><span class="legend-icon route-icon"></span> 取经路线</div>
+            <div class="legend-item"><span class="legend-icon city-icon"></span> 重要城市</div>
+            <div class="legend-item"><span class="legend-icon event-icon"></span> 关键事件</div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const map = L.map('map').setView([35, 85], 4);
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors, © CARTO'
+        }).addTo(map);
+
+        const regionColors = {
+            'china': { primary: '#8B4513', secondary: '#A0522D', name: '大唐' },
+            'xinjiang': { primary: '#D4AF37', secondary: '#B8860B', name: '西域' },
+            'centralasia': { primary: '#4682B4', secondary: '#315E8A', name: '中亚' },
+            'india': { primary: '#9370DB', secondary: '#7B68EE', name: '天竺' },
+            'nepal': { primary: '#32CD32', secondary: '#228B22', name: '尼泊尔' }
+        };
+
+        const routePoints = [
+            [34.26, 108.95],   // 长安（西安）- 大唐
+            [36.06, 103.83],   // 兰州 - 大唐
+            [38.29, 94.62],    // 敦煌 - 大唐
+            [40.32, 90.21],    // 玉门关 - 西域
+            [42.87, 87.62],    // 吐鲁番 - 西域
+            [41.72, 79.93],    // 喀什 - 西域
+            [39.72, 73.05],    // 撒马尔罕 - 中亚
+            [37.62, 67.23],    // 巴尔赫 - 中亚
+            [34.53, 69.17],    // 喀布尔 - 中亚
+            [27.72, 85.32],    // 加德满都 - 尼泊尔
+            [28.61, 77.23],    // 那烂陀寺 - 天竺
+            [23.13, 72.37]     // 达罗毗荼 - 天竺（印度南部）
+        ];
+
+        const locations = [
+            { name: '长安', lat: 34.26, lng: 108.95, period: '唐代', region: 'china', 
+              description: '大唐帝都，取经起点', 
+              details: '玄奘在此出发，踏上西行求法之路。长安是当时世界上最繁华的都市。' },
+            { name: '兰州', lat: 36.06, lng: 103.83, period: '唐代', region: 'china', 
+              description: '丝路重镇，黄河渡口', 
+              details: '玄奘在此渡过黄河，进入河西走廊。' },
+            { name: '敦煌', lat: 38.29, lng: 94.62, period: '唐代', region: 'china', 
+              description: '丝路明珠，佛教圣地', 
+              details: '莫高窟已有数百年历史，是中西文化交流的重要节点。' },
+            { name: '玉门关', lat: 40.32, lng: 90.21, period: '唐代', region: 'xinjiang', 
+              description: '西域门户，出关必经', 
+              details: '出玉门关后便是茫茫戈壁，玄奘在此经历了最艰难的考验。' },
+            { name: '吐鲁番', lat: 42.87, lng: 87.62, period: '唐代', region: 'xinjiang', 
+              description: '高昌国故地，火焰山', 
+              details: '玄奘在此受到高昌王的热情款待，获得西行资助。' },
+            { name: '喀什', lat: 41.72, lng: 79.93, period: '唐代', region: 'xinjiang', 
+              description: '西域重镇，丝路交汇', 
+              details: '东西方贸易的重要枢纽，玄奘在此补充给养继续西行。' },
+            { name: '撒马尔罕', lat: 39.72, lng: 73.05, period: '唐代', region: 'centralasia', 
+              description: '中亚明珠，文化中心', 
+              details: '当时中亚最繁华的城市，玄奘在此学习佛法和语言。' },
+            { name: '巴尔赫', lat: 37.62, lng: 67.23, period: '唐代', region: 'centralasia', 
+              description: '大夏故都，佛教圣地', 
+              details: '玄奘在此参访了众多佛教遗迹，学习大乘佛法。' },
+            { name: '喀布尔', lat: 34.53, lng: 69.17, period: '唐代', region: 'centralasia', 
+              description: '佛教古国，文化交汇', 
+              details: '玄奘在此停留数月，研究佛教经典。' },
+            { name: '加德满都', lat: 27.72, lng: 85.32, period: '唐代', region: 'nepal', 
+              description: '尼泊尔首都，佛祖诞生地', 
+              details: '玄奘前往蓝毗尼园，参拜佛陀诞生地。' },
+            { name: '那烂陀寺', lat: 28.61, lng: 77.23, period: '唐代', region: 'india', 
+              description: '世界第一佛学院', 
+              details: '玄奘在此学习五年，成为精通三藏的高僧。' },
+            { name: '达罗毗荼', lat: 23.13, lng: 72.37, period: '唐代', region: 'india', 
+              description: '南印度佛教中心', 
+              details: '玄奘在此收集大量佛经，完成学业准备归国。' },
+        ];
+
+        const events = [
+            { name: '偷渡出关', lat: 40.32, lng: 90.21, year: '627年', region: 'xinjiang', 
+              description: '玄奘冒险偷渡玉门关', 
+              details: '当时大唐禁止百姓出境，玄奘在瓜州刺史帮助下秘密出关。' },
+            { name: '沙漠历险', lat: 40.5, lng: 88.0, year: '627年', region: 'xinjiang', 
+              description: '穿越莫贺延碛大沙漠', 
+              details: '玄奘独自一人穿越800里沙漠，九死一生，靠信仰支撑前行。' },
+            { name: '高昌结缘', lat: 42.87, lng: 87.62, year: '628年', region: 'xinjiang', 
+              description: '与高昌王结为兄弟', 
+              details: '高昌王麴文泰盛情款待玄奘，资助他继续西行。' },
+            { name: '雪山穿行', lat: 36.0, lng: 70.0, year: '629年', region: 'centralasia', 
+              description: '翻越帕米尔高原', 
+              details: '玄奘穿越雪山冰河，历经艰险到达中亚。' },
+            { name: '那烂陀求学', lat: 28.61, lng: 77.23, year: '631-635年', region: 'india', 
+              description: '在那烂陀寺深造五年', 
+              details: '玄奘师从戒贤法师，学习瑜伽师地论等重要经典。' },
+            { name: '曲女城辩论', lat: 25.43, lng: 81.87, year: '641年', region: 'india', 
+              description: '佛教大会辩经取胜', 
+              details: '玄奘在曲女城大会上宣讲大乘佛法，无人能驳倒。' },
+            { name: '载誉归国', lat: 34.26, lng: 108.95, year: '645年', region: 'china', 
+              description: '携带佛经回到长安', 
+              details: '玄奘带回657部佛经，受到唐太宗盛大欢迎。' },
+        ];
+
+        const chapters = [
+            {
+                id: 0,
+                title: '第一章：发愿西行',
+                subtitle: '长安 - 佛法初心',
+                content: '公元627年，28岁的玄奘法师站在长安街头，望着繁华的帝都。他深感中土佛法传承不完整，决心前往西天（印度）求取真经。尽管朝廷严禁百姓出境，玄奘仍秘密准备，踏上了这条充满未知的求法之路。',
+                details: '玄奘出身儒学世家，13岁出家为僧，遍访名师学习佛法。他发现各宗经典存在差异，决定前往佛教发源地印度寻求完整的佛法传承。',
+                image: 'https://picsum.photos/id/26/300/200',
+                center: [34.26, 108.95],
+                zoom: 10,
+                highlightCity: '长安',
+                region: 'china'
+            },
+            {
+                id: 1,
+                title: '第二章：戈壁孤旅',
+                subtitle: '玉门关 - 生死考验',
+                content: '玄奘偷渡出玉门关后，独自穿越莫贺延碛大沙漠。茫茫戈壁中，他迷路缺水，五天四夜滴水未进。在濒死之际，靠着对佛法的坚定信仰和一匹老马的引导，终于找到水源，奇迹般地走出沙漠。',
+                details: '莫贺延碛又称"八百里流沙"，是西行路上最艰险的一段。玄奘在《大唐西域记》中详细记载了这段九死一生的经历，成为后世传颂的传奇。',
+                image: 'https://picsum.photos/id/1039/300/200',
+                center: [40.5, 88.5],
+                zoom: 6,
+                highlightCity: '玉门关',
+                region: 'xinjiang'
+            },
+            {
+                id: 2,
+                title: '第三章：西域风情',
+                subtitle: '高昌 - 王者之谊',
+                content: '玄奘到达高昌国，受到国王麴文泰的热烈欢迎。高昌王被玄奘的学识和毅力打动，与他结为兄弟，并提供丰厚的资助，派遣使者护送玄奘穿越西域各国。',
+                details: '高昌国位于丝绸之路要道，是中西文化交流的重要枢纽。玄奘在这里停留一个月讲经说法，深受当地民众敬仰。',
+                image: 'https://picsum.photos/id/1036/300/200',
+                center: [42.5, 87.0],
+                zoom: 7,
+                highlightCity: '吐鲁番',
+                region: 'xinjiang'
+            },
+            {
+                id: 3,
+                title: '第四章：中亚穿行',
+                subtitle: '撒马尔罕 - 文明交汇',
+                content: '玄奘继续西行，穿越葱岭（帕米尔高原），来到中亚名城撒马尔罕。这里是当时世界上最繁华的城市之一，汇聚了东西方商人、学者和僧侣。玄奘在此学习语言，参访佛教遗迹。',
+                details: '撒马尔罕是中亚的文化中心，拥有众多佛教寺院和学术机构。玄奘在这里接触到不同的佛教流派，为日后的佛学研究奠定了基础。',
+                image: 'https://picsum.photos/id/1043/300/200',
+                center: [39.5, 72.5],
+                zoom: 5,
+                highlightCity: '撒马尔罕',
+                region: 'centralasia'
+            },
+            {
+                id: 4,
+                title: '第五章：天竺求学',
+                subtitle: '那烂陀 - 智慧殿堂',
+                content: '历经三年艰辛，玄奘终于抵达印度。他来到佛教最高学府那烂陀寺，师从住持戒贤法师学习大乘佛法。在这里，玄奘潜心钻研五年，精通三藏经典，成为当时最杰出的佛教学者。',
+                details: '那烂陀寺是当时世界上规模最大的佛教大学，拥有上万名学生和学者。玄奘在这里学习了瑜伽师地论、唯识论等重要经典，奠定了法相宗的理论基础。',
+                image: 'https://picsum.photos/id/1035/300/200',
+                center: [28.6, 77.2],
+                zoom: 8,
+                highlightCity: '那烂陀寺',
+                region: 'india'
+            },
+            {
+                id: 5,
+                title: '第六章：载誉归来',
+                subtitle: '长安 - 功德圆满',
+                content: '公元645年，玄奘满载657部佛经回到长安。他的归来轰动了整个大唐，唐太宗亲自接见，并在弘福寺设立译场。此后十九年，玄奘主持翻译了75部佛经，共计1335卷，为中国佛教发展做出了不可磨灭的贡献。',
+                details: '玄奘的西行不仅带回了大量佛经，还撰写了《大唐西域记》，详细记录了西域各国的地理、历史、文化和风俗，成为研究中亚和印度历史的珍贵文献。',
+                image: 'https://picsum.photos/id/366/300/200',
+                center: [34.26, 108.95],
+                zoom: 10,
+                highlightCity: '长安',
+                region: 'china'
+            }
+        ];
+
+        let routeLayer = L.layerGroup();
+        let locationLayer = L.layerGroup();
+        let eventLayer = L.layerGroup();
+        let regionLayer = L.layerGroup();
+
+        function drawRoute() {
+            const colors = ['#8B4513', '#8B4513', '#D4AF37', '#D4AF37', '#D4AF37',
+                           '#4682B4', '#4682B4', '#4682B4', '#32CD32',
+                           '#9370DB', '#9370DB'];
+
+            for (let i = 0; i < routePoints.length - 1; i++) {
+                L.polyline([routePoints[i], routePoints[i + 1]], {
+                    color: colors[i],
+                    weight: 5,
+                    opacity: 0.85,
+                    dashArray: i === routePoints.length - 2 ? '18,12' : '12,6'
+                }).addTo(routeLayer);
+            }
+        }
+
+        drawRoute();
+
+        function drawRegions() {
+            L.circle([35, 105], { radius: 1200000, color: '#8B4513', fillColor: '#8B4513', fillOpacity: 0.08, weight: 2 }).addTo(regionLayer);
+            L.circle([41, 85], { radius: 800000, color: '#D4AF37', fillColor: '#D4AF37', fillOpacity: 0.08, weight: 2 }).addTo(regionLayer);
+            L.circle([37, 70], { radius: 1000000, color: '#4682B4', fillColor: '#4682B4', fillOpacity: 0.08, weight: 2 }).addTo(regionLayer);
+            L.circle([27, 78], { radius: 1500000, color: '#9370DB', fillColor: '#9370DB', fillOpacity: 0.08, weight: 2 }).addTo(regionLayer);
+            L.circle([28, 85], { radius: 300000, color: '#32CD32', fillColor: '#32CD32', fillOpacity: 0.1, weight: 2 }).addTo(regionLayer);
+        }
+
+        drawRegions();
+
+        locations.forEach(location => {
+            const color = regionColors[location.region];
+            const marker = L.circleMarker([location.lat, location.lng], {
+                radius: 11,
+                fillColor: color.primary,
+                color: '#D4AF37',
+                weight: 2,
+                opacity: 1,
+                fillOpacity: 0.85
+            }).addTo(locationLayer);
+
+            marker.bindPopup(`<h4 style="color: ${color.primary}">📍 ${location.name}</h4>
+                             <p><strong>时期：</strong>${location.period}</p>
+                             <p><strong>地区：</strong>${color.name}</p>
+                             <p><strong>简介：</strong>${location.description}</p>
+                             <p style="font-size:12px; color:#b8a570; margin-top:8px;">📖 ${location.details}</p>`);
+        });
+
+        events.forEach(event => {
+            const color = regionColors[event.region];
+            const marker = L.marker([event.lat, event.lng], {
+                icon: L.divIcon({
+                    className: 'event-marker',
+                    html: `<div style="background: #CD5C5C; width: 16px; height: 16px; border-radius: 50%; border: 3px solid #FFB6C1; box-shadow: 0 0 10px #CD5C5C;"></div>`,
+                    iconSize: [22, 22]
+                })
+            }).addTo(eventLayer);
+
+            marker.bindPopup(`<h4 style="color: #CD5C5C">⚡ ${event.name}</h4>
+                             <p><strong>年份：</strong>${event.year}</p>
+                             <p>${event.description}</p>
+                             <p style="font-size:12px; color:#b8a570; margin-top:8px;">💡 ${event.details}</p>`);
+        });
+
+        routeLayer.addTo(map);
+        regionLayer.addTo(map);
+
+        let currentChapter = 0;
+
+        function updateStoryContent(chapterIndex) {
+            const chapter = chapters[chapterIndex];
+            const regionColor = regionColors[chapter.region];
+
+            document.documentElement.style.setProperty('--region-color', regionColor.primary);
+
+            const content = `
+                <h3 class="chapter-title" style="color: ${regionColor.primary}">
+                    <span style="background: ${regionColor.primary}"></span>${chapter.title}
+                </h3>
+                <p class="chapter-subtitle">📍 ${chapter.subtitle}</p>
+                <p class="chapter-content">
+                    <img src="${chapter.image}" class="chapter-image" alt="${chapter.title}" 
+                         onerror="this.src='https://via.placeholder.com/150x110?text=Image';">
+                    ${chapter.content}
+                </p>
+                <p class="chapter-details">📜 ${chapter.details}</p>
+            `;
+            document.getElementById('storyContent').innerHTML = content;
+
+            document.querySelectorAll('.dot').forEach((dot, index) => {
+                dot.classList.toggle('active', index === chapterIndex);
+                if (index === chapterIndex) {
+                    dot.style.background = regionColor.primary;
+                    dot.style.borderColor = regionColor.secondary;
+                    dot.style.boxShadow = `0 0 12px ${regionColor.primary}`;
+                } else {
+                    dot.style.background = '#4a5568';
+                    dot.style.borderColor = 'transparent';
+                    dot.style.boxShadow = 'none';
+                }
+            });
+
+            document.getElementById('timelineProgress').style.background = `linear-gradient(90deg, ${regionColor.primary}, ${regionColor.secondary})`;
+            document.getElementById('timelineProgress').style.width = `${((chapterIndex + 1) / chapters.length) * 100}%`;
+
+            document.getElementById('prevBtn').disabled = chapterIndex === 0;
+            document.getElementById('nextBtn').disabled = chapterIndex === chapters.length - 1;
+
+            const navBtn = document.querySelectorAll('.navigation button:not(:disabled)');
+            navBtn.forEach(btn => {
+                btn.style.background = `linear-gradient(135deg, ${regionColor.primary}, ${regionColor.secondary})`;
+            });
+
+            document.querySelector('.legend h3').style.color = regionColor.primary;
+
+            map.flyTo(chapter.center, chapter.zoom, {
+                duration: 1.8,
+                easeLinearity: 0.2
+            });
+
+            if (chapter.highlightCity) {
+                const location = locations.find(l => l.name === chapter.highlightCity);
+                if (location) {
+                    setTimeout(() => {
+                        map.eachLayer(layer => {
+                            if (layer instanceof L.CircleMarker) {
+                                const latlng = layer.getLatLng();
+                                if (latlng.lat === location.lat && latlng.lng === location.lng) {
+                                    layer.openPopup();
+                                    layer.setStyle({
+                                        radius: 16,
+                                        fillOpacity: 1,
+                                        className: 'pulse-marker'
+                                    });
+                                    setTimeout(() => {
+                                        layer.setStyle({ radius: 11, fillOpacity: 0.85 });
+                                    }, 1200);
+                                }
+                            }
+                        });
+                    }, 1800);
+                }
+            }
+
+            updateRegionInfo(chapter.region);
+        }
+
+        function updateRegionInfo(region) {
+            const regionData = regionColors[region];
+            const regionInfo = document.getElementById('regionInfo');
+            if (regionInfo) {
+                regionInfo.innerHTML = `
+                    <div style="background: ${regionData.primary}; padding: 10px 16px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.3);">
+                        <span style="color: #FFE4B5; font-weight: bold; font-size: 15px;">🌏 ${regionData.name}</span>
+                    </div>
+                `;
+            } else {
+                const infoDiv = document.createElement('div');
+                infoDiv.id = 'regionInfo';
+                infoDiv.style.position = 'absolute';
+                infoDiv.style.top = '20px';
+                infoDiv.style.left = '50%';
+                infoDiv.style.transform = 'translateX(-50%)';
+                infoDiv.style.zIndex = '10';
+                infoDiv.innerHTML = `
+                    <div style="background: ${regionData.primary}; padding: 10px 16px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.3);">
+                        <span style="color: #FFE4B5; font-weight: bold; font-size: 15px;">🌏 ${regionData.name}</span>
+                    </div>
+                `;
+                document.querySelector('.container').appendChild(infoDiv);
+            }
+        }
+
+        document.getElementById('nextBtn').addEventListener('click', () => {
+            if (currentChapter < chapters.length - 1) {
+                currentChapter++;
+                updateStoryContent(currentChapter);
+            }
+        });
+
+        document.getElementById('prevBtn').addEventListener('click', () => {
+            if (currentChapter > 0) {
+                currentChapter--;
+                updateStoryContent(currentChapter);
+            }
+        });
+
+        document.querySelectorAll('.dot').forEach((dot, index) => {
+            dot.addEventListener('click', () => {
+                currentChapter = index;
+                updateStoryContent(currentChapter);
+            });
+        });
+
+        document.querySelectorAll('.layer-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const layerName = btn.dataset.layer;
+                document.querySelectorAll('.layer-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+
+                map.removeLayer(routeLayer);
+                map.removeLayer(locationLayer);
+                map.removeLayer(eventLayer);
+                map.removeLayer(regionLayer);
+
+                if (layerName === 'route') {
+                    routeLayer.addTo(map);
+                    regionLayer.addTo(map);
+                } else if (layerName === 'cities') {
+                    locationLayer.addTo(map);
+                    regionLayer.addTo(map);
+                } else if (layerName === 'events') {
+                    eventLayer.addTo(map);
+                    regionLayer.addTo(map);
+                }
+            });
+        });
+
+        updateStoryContent(0);
+
+        function animateRoute() {
+            let i = 0;
+            const animatedLine = L.polyline([routePoints[0]], {
+                color: '#8B4513',
+                weight: 7,
+                opacity: 0.9
+            }).addTo(map);
+
+            const colors = ['#8B4513', '#8B4513', '#D4AF37', '#D4AF37', '#D4AF37',
+                           '#4682B4', '#4682B4', '#4682B4', '#32CD32',
+                           '#9370DB', '#9370DB'];
+
+            const interval = setInterval(() => {
+                if (i < routePoints.length - 1) {
+                    animatedLine.addLatLng(routePoints[i + 1]);
+                    animatedLine.setStyle({ color: colors[i + 1] });
+                    i++;
+                } else {
+                    clearInterval(interval);
+                    setTimeout(() => {
+                        map.removeLayer(animatedLine);
+                    }, 2500);
+                }
+            }, 700);
+        }
+
+        setTimeout(animateRoute, 2500);
+    </script>
+</body>
+</html>
